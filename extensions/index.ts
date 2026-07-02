@@ -18,9 +18,11 @@ const EXTENDED_CONTEXT_WINDOW = 1000000;
 const SONNET_MAX_TOKENS = 64000;
 const OPUS_MAX_TOKENS = 32768;
 const HAIKU_MAX_TOKENS = 16384;
+const FABLE_MAX_TOKENS = 128000;
 const SONNET_COST = { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } as const;
 const OPUS_COST = { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75 } as const;
 const HAIKU_COST = { input: 0.8, output: 4, cacheRead: 0.08, cacheWrite: 1 } as const;
+const FABLE_COST = { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 } as const;
 
 function getBaseUrl(): string {
   return process.env.MERIDIAN_BASE_URL || DEFAULT_BASE_URL;
@@ -56,13 +58,21 @@ function getPortFromBaseUrl(baseUrl: string): number {
   }
 }
 
+function getHostFromBaseUrl(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).hostname || "127.0.0.1";
+  } catch {
+    return "127.0.0.1";
+  }
+}
+
 function normalizeCwd(cwd: string): string {
   const normalized = cwd.trim().replace(/\\/g, "/");
   return normalized || ".";
 }
 
 const MERIDIAN_BASE_PROMPT = [
-  "You are Claude Code operating through Meridian for pi, a terminal coding assistant. Help the user by analyzing code, proposing changes, and using the available tools when needed.",
+  "You are Claude Code, a terminal coding assistant. Help the user by analyzing code, proposing changes, and using the available tools when needed.",
   "",
   "Guidelines:",
   "- Be concise in your responses",
@@ -238,10 +248,14 @@ async function startMeridianDaemon(
     try {
       await new Promise<void>((resolveSpawn) => {
         try {
-          const child = spawn("meridian", ["--port", String(port)], {
+          const child = spawn("meridian", [], {
             detached: true,
             stdio: "ignore",
-            env: process.env,
+            env: {
+              ...process.env,
+              MERIDIAN_HOST: getHostFromBaseUrl(baseUrl),
+              MERIDIAN_PORT: String(port),
+            },
           });
 
           child.unref();
@@ -436,6 +450,15 @@ export default function (pi: ExtensionAPI) {
         cost: OPUS_COST,
         contextWindow: EXTENDED_CONTEXT_WINDOW,
         maxTokens: OPUS_MAX_TOKENS,
+      },
+      {
+        id: "claude-fable-5",
+        name: "Claude Fable 5 (Meridian)",
+        reasoning: true,
+        input: DEFAULT_MODEL_INPUT,
+        cost: FABLE_COST,
+        contextWindow: EXTENDED_CONTEXT_WINDOW,
+        maxTokens: FABLE_MAX_TOKENS,
       },
       {
         id: "claude-haiku-4-5",

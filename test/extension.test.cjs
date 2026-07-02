@@ -80,6 +80,7 @@ test('provider model catalog matches current upstream Meridian models', async ()
     'claude-opus-4-6',
     'claude-opus-4-7',
     'claude-opus-4-8',
+    'claude-fable-5',
     'claude-haiku-4-5',
   ]);
 
@@ -92,6 +93,48 @@ test('provider model catalog matches current upstream Meridian models', async ()
   assert.equal(opus48.name, 'Claude Opus 4.8 (Meridian)');
   assert.equal(opus48.contextWindow, 1_000_000);
   assert.equal(opus48.maxTokens, 32768);
+
+  const fable5 = provider.models.find((model) => model.id === 'claude-fable-5');
+  assert.equal(fable5.name, 'Claude Fable 5 (Meridian)');
+  assert.equal(fable5.contextWindow, 1_000_000);
+  assert.equal(fable5.maxTokens, 128000);
+  assert.deepEqual(fable5.cost, {
+    input: 10,
+    output: 50,
+    cacheRead: 1,
+    cacheWrite: 12.5,
+  });
+});
+
+test('Meridian prompt rewrite identifies only as Claude Code', async () => {
+  const pi = await registerWithEnv();
+  const handler = pi.handlers.get('before_provider_request');
+
+  const result = handler(
+    { payload: { model: 'claude-fable-5', system: 'original prompt' } },
+    {
+      model: { provider: 'meridian' },
+      cwd: '/tmp/project',
+      getSystemPrompt() {
+        return [
+          'You are Pi Code operating through Meridian.',
+          '',
+          '# Project Context',
+          'Repo instructions stay here.',
+          '',
+          'Current date: 2026-07-02',
+          'Current working directory: /tmp/project',
+        ].join('\n');
+      },
+    }
+  );
+
+  assert.match(result.system, /^You are Claude Code, a terminal coding assistant\./);
+  assert.doesNotMatch(result.system, /Pi Code/i);
+  assert.doesNotMatch(result.system, /operating through Meridian/i);
+  assert.match(result.system, /# Project Context\nRepo instructions stay here\./);
+  assert.match(result.system, /Current date: 2026-07-02/);
+  assert.match(result.system, /Current working directory: \/tmp\/project/);
 });
 
 test('/meridian health sends configured auth and profile headers', async (t) => {
